@@ -4,6 +4,12 @@
 
 ---
 
+### Repository & Live Link
+- **GitHub Repository:** [https://github.com/RichardMalo/Wealth](https://github.com/RichardMalo/Wealth) (`https://github.com/RichardMalo/Wealth.git`)
+- **GitHub Pages (Live):** [https://richardmalo.github.io/Wealth/](https://richardmalo.github.io/Wealth/)
+
+---
+
 ## Overview
 
 **TrueWealth** illustrates the extraordinary power of long-term compounding across the many ways of growing your money. Built in the same architectural spirit and Prada-grade Milanese design language as **TrueMortgage**, it combines zero external UI/charting dependencies with a custom HiDPI Retina Canvas charting engine for microsecond interactive updates and complete client-side privacy.
