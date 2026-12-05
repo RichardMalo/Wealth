@@ -48,6 +48,7 @@ import {
 import {
   GoalSeekResult,
   MilestoneData,
+  MilestoneKey,
   activeBalance,
   buildMilestones,
   comparePlans,
@@ -60,6 +61,7 @@ import { prefersReducedMotion } from './charts/chart-utils.js';
 const STORAGE_KEY = 'truewealth:v1.0';
 const PINNED_STORAGE_KEY = 'truewealth:pinned:v1.0';
 const THEME_KEY = 'truewealth:theme';
+const EXPLAIN_KEY = 'truewealth:explain';
 const TEXT_KEYS = new Set<keyof WealthInputs>([
   'currency',
   'mode',
@@ -124,9 +126,22 @@ const loadPinnedState = (): WealthInputs | null => {
   return null;
 };
 
+const loadExplainPref = (): boolean => {
+  try {
+    const raw = localStorage.getItem(EXPLAIN_KEY);
+    if (raw === '0' || raw === 'false') return false;
+  } catch {
+    /* ignore */
+  }
+  return true;
+};
+
 let state: WealthInputs = loadState();
 let pinnedState: WealthInputs | null = loadPinnedState();
 let pinnedAnalysis: WealthAnalysis | null = pinnedState ? analyzeWealth(pinnedState) : null;
+let explainEnabled: boolean = loadExplainPref();
+let hoveredMilestoneKey: MilestoneKey | null = null;
+let pinnedMilestoneKey: MilestoneKey | null = null;
 let scheduleView: 'yearly' | 'period' = 'yearly';
 let lastRenderedTheadView: 'yearly' | 'period' | null = null;
 let lastAnalysis: WealthAnalysis | null = null;
@@ -968,10 +983,15 @@ const renderMilestones = (a: WealthAnalysis, milestones: MilestoneData[]) => {
   container.dataset.cols = String(cols);
   countEl.textContent = `${milestones.length} Landmark${milestones.length === 1 ? '' : 's'}`;
 
+  const explainToggle = $<HTMLInputElement>('toggle-milestone-explain');
+  if (explainToggle && explainToggle.checked !== explainEnabled) {
+    explainToggle.checked = explainEnabled;
+  }
+
   container.innerHTML = milestones
     .map(
       (m) => `
-      <button type="button" class="milestone-card milestone-card-${m.key}" data-milestone-year="${m.year}" data-milestone-period="${m.periodIndex}" title="Jump to ${escapeHtml(m.title)} in schedule">
+      <button type="button" class="milestone-card milestone-card-${m.key}" data-milestone-key="${m.key}" data-milestone-year="${m.year}" data-milestone-period="${m.periodIndex}" title="${explainEnabled ? `Hover or click to explain ${escapeHtml(m.title)}` : `Jump to ${escapeHtml(m.title)} in schedule`}">
         <div class="milestone-card-top">
           <span class="milestone-tag milestone-pill-${m.key}">
             <span class="milestone-tag-glyph" aria-hidden="true">${m.icon}</span>
@@ -985,14 +1005,62 @@ const renderMilestones = (a: WealthAnalysis, milestones: MilestoneData[]) => {
           <span class="metric-sub">${escapeHtml(m.subMetric)}</span>
         </div>
         <div class="milestone-card-desc">${escapeHtml(m.description)}</div>
-        <div class="milestone-card-foot">
-          <span>Locate row</span>
+        <div class="milestone-card-foot" data-locate-direct="true">
+          <span>${explainEnabled ? 'Explain · Locate' : 'Locate row'}</span>
           <span aria-hidden="true">↓</span>
         </div>
       </button>
     `
     )
     .join('');
+
+  renderMilestoneExplainPanel();
+};
+
+const renderMilestoneExplainPanel = () => {
+  const panel = $('milestone-explain-panel');
+  const cards = document.querySelectorAll<HTMLElement>('#milestones-showcase .milestone-card');
+  const activeKey: MilestoneKey | null = explainEnabled ? (hoveredMilestoneKey ?? pinnedMilestoneKey) : null;
+  const activeMs = activeKey ? lastMilestones.find((m) => m.key === activeKey) ?? null : null;
+
+  cards.forEach((card) => {
+    const key = card.dataset.milestoneKey as MilestoneKey | undefined;
+    card.classList.toggle('is-explained', Boolean(activeMs && key === activeMs.key));
+    card.classList.toggle('is-pinned-explain', Boolean(explainEnabled && pinnedMilestoneKey && key === pinnedMilestoneKey));
+  });
+
+  if (!explainEnabled || !activeMs) {
+    panel.hidden = true;
+    panel.innerHTML = '';
+    return;
+  }
+
+  const isPinned = pinnedMilestoneKey === activeMs.key;
+  panel.className = `milestone-explain-panel explain-${activeMs.key}`;
+  panel.innerHTML = `
+    <div class="explain-top">
+      <div class="explain-top-left">
+        <span class="milestone-tag milestone-pill-${activeMs.key}">
+          <span class="milestone-tag-glyph" aria-hidden="true">${activeMs.icon}</span>
+          <span>${escapeHtml(activeMs.title)}</span>
+        </span>
+        <span class="explain-when">${escapeHtml(activeMs.targetTag)} · Year ${activeMs.year}</span>
+      </div>
+      <div class="explain-top-right">
+        <span class="explain-state-hint">${isPinned ? 'Pinned open' : 'Click box to pin'}</span>
+        ${isPinned ? '<button type="button" class="explain-close-btn" id="btn-explain-close" aria-label="Close explanation" title="Close">×</button>' : ''}
+      </div>
+    </div>
+    <div class="explain-headline">${escapeHtml(activeMs.explainHeadline)}</div>
+    <div class="explain-numbers">${escapeHtml(activeMs.explainNumbers)}</div>
+    <div class="explain-context">${escapeHtml(activeMs.explainContext)}</div>
+    <div class="explain-actions">
+      <button type="button" class="explain-locate-btn" data-explain-locate-year="${activeMs.year}" data-explain-locate-period="${activeMs.periodIndex}">
+        Jump to Year ${activeMs.year} in schedule ↓
+      </button>
+    </div>
+  `;
+  panel.hidden = false;
 };
 
 const renderSchedule = (a: WealthAnalysis, milestones: MilestoneData[]) => {
@@ -1552,13 +1620,86 @@ const bindEvents = () => {
     });
   });
 
-  // Milestone card click -> scroll & pulse schedule row
-  $('milestones-showcase').addEventListener('click', (e) => {
+  // Wealth Horizons: Explain On/Off toggle + hover/focus/click explanations + direct row jump
+  $<HTMLInputElement>('toggle-milestone-explain').addEventListener('change', (e) => {
+    explainEnabled = (e.target as HTMLInputElement).checked;
+    try {
+      localStorage.setItem(EXPLAIN_KEY, explainEnabled ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+    if (!explainEnabled) {
+      hoveredMilestoneKey = null;
+      pinnedMilestoneKey = null;
+    }
+    if (lastAnalysis) renderMilestones(lastAnalysis, lastMilestones);
+  });
+
+  const showcaseEl = $('milestones-showcase');
+  const showcaseWrap = $('milestones-showcase-wrap');
+
+  showcaseEl.addEventListener('mouseover', (e) => {
+    if (!explainEnabled) return;
     const card = (e.target as HTMLElement).closest<HTMLElement>('.milestone-card');
+    const key = (card?.dataset.milestoneKey as MilestoneKey | undefined) ?? null;
+    if (key && key !== hoveredMilestoneKey) {
+      hoveredMilestoneKey = key;
+      renderMilestoneExplainPanel();
+    }
+  });
+
+  showcaseEl.addEventListener('focusin', (e) => {
+    if (!explainEnabled) return;
+    const card = (e.target as HTMLElement).closest<HTMLElement>('.milestone-card');
+    const key = (card?.dataset.milestoneKey as MilestoneKey | undefined) ?? null;
+    if (key && key !== hoveredMilestoneKey) {
+      hoveredMilestoneKey = key;
+      renderMilestoneExplainPanel();
+    }
+  });
+
+  showcaseWrap.addEventListener('mouseleave', () => {
+    if (hoveredMilestoneKey !== null) {
+      hoveredMilestoneKey = null;
+      renderMilestoneExplainPanel();
+    }
+  });
+
+  showcaseEl.addEventListener('click', (e) => {
+    const target = e.target as HTMLElement;
+    const card = target.closest<HTMLElement>('.milestone-card');
     if (!card) return;
     const yr = parseInt(card.dataset.milestoneYear || '0', 10);
     const period = parseInt(card.dataset.milestonePeriod || '0', 10);
-    locateMilestoneRow(yr, period);
+    const key = card.dataset.milestoneKey as MilestoneKey | undefined;
+    const clickedFoot = Boolean(target.closest('[data-locate-direct]'));
+
+    if (!explainEnabled || clickedFoot) {
+      locateMilestoneRow(yr, period);
+      return;
+    }
+
+    if (key) {
+      pinnedMilestoneKey = pinnedMilestoneKey === key ? null : key;
+      hoveredMilestoneKey = pinnedMilestoneKey;
+      renderMilestoneExplainPanel();
+    }
+  });
+
+  $('milestone-explain-panel').addEventListener('click', (e) => {
+    const target = e.target as HTMLElement;
+    if (target.closest('#btn-explain-close')) {
+      pinnedMilestoneKey = null;
+      hoveredMilestoneKey = null;
+      renderMilestoneExplainPanel();
+      return;
+    }
+    const locateBtn = target.closest<HTMLElement>('[data-explain-locate-year]');
+    if (locateBtn) {
+      const yr = parseInt(locateBtn.dataset.explainLocateYear || '0', 10);
+      const period = parseInt(locateBtn.dataset.explainLocatePeriod || '0', 10);
+      locateMilestoneRow(yr, period);
+    }
   });
 
   // Schedule View Switch (Yearly / Period)

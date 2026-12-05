@@ -2426,7 +2426,225 @@ html[data-theme='dark'] .stepup-card.is-active {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
   margin-bottom: 10px;
+}
+
+.milestones-explain-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  user-select: none;
+  padding: 2px 4px 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--input);
+  border: 1px solid var(--border);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.milestones-explain-toggle:hover {
+  border-color: var(--border-hover);
+  background: var(--card-subtle);
+}
+
+.milestones-explain-toggle input[type='checkbox'] {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.milestones-explain-label {
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
+
+.milestones-explain-toggle input:checked ~ .atelier-switch-sm {
+  background: var(--growth);
+  border-color: var(--growth);
+}
+
+.milestones-explain-toggle input:checked ~ .atelier-switch-sm .atelier-switch-thumb {
+  background: #ffffff;
+  transform: translateX(12px);
+}
+
+.milestones-explain-toggle input:focus-visible ~ .atelier-switch-sm {
+  outline: 2px solid var(--growth);
+  outline-offset: 2px;
+}
+
+.atelier-switch-sm {
+  width: 28px;
+  height: 16px;
+  border-radius: 8px;
+}
+
+.atelier-switch-sm .atelier-switch-thumb {
+  top: 1px;
+  left: 1px;
+  width: 12px;
+  height: 12px;
+}
+
+.milestone-card.is-explained {
+  border-color: var(--border-hover);
+  background: var(--card-subtle);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
+}
+
+.milestone-card.is-pinned-explain {
+  box-shadow: 0 0 0 2px var(--growth-soft), var(--shadow-md);
+}
+
+/* Interactive Milestone Insight Drawer */
+.milestone-explain-panel {
+  margin-top: 10px;
+  padding: 13px 15px;
+  border-radius: var(--radius-md);
+  background: var(--input);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--growth);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  animation: explainFadeIn 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes explainFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.milestone-explain-panel.explain-crossover {
+  border-left-color: var(--cyan);
+}
+.milestone-explain-panel.explain-hundredk {
+  border-left-color: var(--contrib);
+}
+.milestone-explain-panel.explain-halfgrowth {
+  border-left-color: var(--start);
+}
+.milestone-explain-panel.explain-million {
+  border-left-color: var(--warn);
+}
+.milestone-explain-panel.explain-horizon {
+  border-left-color: var(--growth);
+}
+
+.explain-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.explain-top-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.explain-when {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.explain-top-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.explain-state-hint {
+  font-size: 0.66rem;
+  font-weight: 500;
+  color: var(--muted-light);
+}
+
+.explain-close-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.explain-close-btn:hover {
+  color: var(--text);
+  border-color: var(--border-hover);
+}
+
+.explain-headline {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+}
+
+.explain-numbers {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.explain-context {
+  font-size: 0.76rem;
+  color: var(--muted);
+  line-height: 1.45;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.explain-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin-top: 2px;
+}
+
+.explain-locate-btn {
+  background: var(--card);
+  border: 1px solid var(--border);
+  color: var(--growth);
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 4px 11px;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.explain-locate-btn:hover {
+  border-color: var(--growth);
+  background: var(--growth-soft);
 }
 
 .milestones-showcase-title {
@@ -3139,6 +3357,8 @@ select:focus-visible {
   .toast,
   .hero-toggle,
   .milestone-card-foot,
+  .milestones-explain-toggle,
+  .milestone-explain-panel,
   .pinned-bar-actions,
   .goal-seeker,
   .stat-target-hint,

@@ -148,4 +148,30 @@ test.describe('TrueWealth Atelier E2E Smoke Suite', () => {
     await expect(page.locator('#in-interval-years')).toHaveValue('2');
     await expect(page.locator('#in-interval-amount')).toHaveValue('50');
   });
+
+  test('Wealth Horizons box explanations: hover, click-to-pin, and Explain On/Off toggle', async ({ page }) => {
+    await page.goto('/');
+
+    // Hovering 50% Gains box reveals rich live explanation drawer
+    const halfCard = page.locator('.milestone-card[data-milestone-key="halfgrowth"]');
+    await halfCard.hover();
+    await expect(page.locator('#milestone-explain-panel')).toBeVisible();
+    await expect(page.locator('#milestone-explain-panel')).toContainText('more than half of your entire balance');
+
+    // Clicking pins it open with Close button
+    await halfCard.click();
+    await expect(page.locator('#btn-explain-close')).toBeVisible();
+
+    // Toggling Explain boxes OFF hides the explanation drawer immediately and prevents hover from reopening
+    await page.click('label[for="toggle-milestone-explain"]');
+    await expect(page.locator('#milestone-explain-panel')).toBeHidden();
+    await halfCard.hover();
+    await expect(page.locator('#milestone-explain-panel')).toBeHidden();
+
+    // Toggling back ON restores hover explanations
+    await page.click('label[for="toggle-milestone-explain"]');
+    await page.locator('.milestone-card[data-milestone-key="crossover"]').hover();
+    await expect(page.locator('#milestone-explain-panel')).toBeVisible();
+    await expect(page.locator('#milestone-explain-panel')).toContainText('Yearly pace tipping point');
+  });
 });

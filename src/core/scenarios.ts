@@ -75,6 +75,12 @@ export interface MilestoneData {
   subMetric: string;
   description: string;
   targetTag: string;
+  /** Rich plain-English headline for interactive explanation drawer */
+  explainHeadline: string;
+  /** Exact personalized math walkthrough using the user's live numbers */
+  explainNumbers: string;
+  /** Contextual comparison or takeaway tip */
+  explainContext: string;
 }
 
 export const buildMilestones = (a: WealthAnalysis): MilestoneData[] => {
@@ -93,6 +99,7 @@ export const buildMilestones = (a: WealthAnalysis): MilestoneData[] => {
   const crossoverYr = years.find((y) => y.contributed > 0 && y.growth > y.contributed);
   if (crossoverYr) {
     const pRow = rows.find((r) => r.year === crossoverYr.year && r.n === Math.min(rows.length, crossoverYr.year * a.plan.periodsPerYear)) ?? rows[rows.length - 1]!;
+    const paceRatio = crossoverYr.contributed > 0 ? (crossoverYr.growth / crossoverYr.contributed).toFixed(2) : '1.00';
     milestones.push({
       key: 'crossover',
       icon: '⚡',
@@ -107,7 +114,17 @@ export const buildMilestones = (a: WealthAnalysis): MilestoneData[] => {
       mainMetric: `+${formatCompactMoney(crossoverYr.growth, cur)}/yr`,
       subMetric: `vs ${formatCompactMoney(crossoverYr.contributed, cur)} put in`,
       description: 'Annual market gains overtake yearly deposits.',
-      targetTag: dateOrAgeLabel(crossoverYr.age, crossoverYr.endDate)
+      targetTag: dateOrAgeLabel(crossoverYr.age, crossoverYr.endDate),
+      explainHeadline: 'Yearly pace tipping point: your portfolio earns more in a single year than you deposit.',
+      explainNumbers: `In Year ${crossoverYr.year} (${dateOrAgeLabel(crossoverYr.age, crossoverYr.endDate)}), compounding generates +${formatMoney(
+        crossoverYr.growth,
+        cur
+      )} while your deposits that year total ${formatMoney(crossoverYr.contributed, cur)} (${paceRatio}× your contribution pace), bringing your balance to ${formatMoney(
+        yearBalance(crossoverYr, real),
+        cur
+      )}.`,
+      explainContext:
+        'Difference vs. ½ 50% Gains: Crossover measures single-year speed (annual growth > annual deposits), whereas 50% Gains measures your lifetime cumulative total.'
     });
   }
 
@@ -122,6 +139,8 @@ export const buildMilestones = (a: WealthAnalysis): MilestoneData[] => {
   if (rowA) {
     const yrA = years.find((y) => y.year === rowA.year) ?? years[years.length - 1]!;
     const labelA = `First ${formatCompactMoney(thresholdA, cur)}`;
+    const balA = real ? rowA.realBalance : rowA.balance;
+    const annualThrowOff = thresholdA * (Math.max(0, a.plan.effectiveAnnualReturn) / 100);
     milestones.push({
       key: 'hundredk',
       icon: '◈',
@@ -132,14 +151,30 @@ export const buildMilestones = (a: WealthAnalysis): MilestoneData[] => {
       date: rowA.date,
       age: rowA.age,
       elapsedYears: rowA.elapsedYears,
-      balance: real ? rowA.realBalance : rowA.balance,
-      mainMetric: formatCompactMoney(real ? rowA.realBalance : rowA.balance, cur),
+      balance: balA,
+      mainMetric: formatCompactMoney(balA, cur),
       subMetric: `Year ${yrA.year} · ${formatYearsShort(rowA.elapsedYears)}`,
       description:
         thresholdA === 100_000
           ? 'Pivotal $100k mark where snowball speeds up.'
           : `Crosses ${formatCompactMoney(thresholdA, cur)} with rapid snowball momentum.`,
-      targetTag: dateOrAgeLabel(rowA.age, rowA.date)
+      targetTag: dateOrAgeLabel(rowA.age, rowA.date),
+      explainHeadline:
+        thresholdA === 100_000
+          ? 'The momentum inflection point — your first $100k is the hardest climb; compounding accelerates dramatically after.'
+          : `Crossing ${formatCompactMoney(thresholdA, cur)} gives compounding a massive capital base to multiply from.`,
+      explainNumbers: `Reached in ${formatYearsShort(rowA.elapsedYears)} (${dateOrAgeLabel(
+        rowA.age,
+        rowA.date
+      )}) with ${formatMoney(rowA.cumulativeContributed, cur)} invested and +${formatMoney(
+        rowA.cumulativeGrowth,
+        cur
+      )} in market gains. At ${a.plan.effectiveAnnualReturn.toFixed(1)}% net return, ${formatCompactMoney(
+        thresholdA,
+        cur
+      )} generates roughly +${formatMoney(annualThrowOff, cur)}/yr on its own.`,
+      explainContext:
+        'Each subsequent milestone takes noticeably fewer years because returns are now compounding on a much larger balance.'
     });
   }
 
@@ -147,6 +182,7 @@ export const buildMilestones = (a: WealthAnalysis): MilestoneData[] => {
   const halfYr = years.find((y) => y.cumulativeGrowth >= y.cumulativeContributed && y.cumulativeGrowth > 0);
   if (halfYr) {
     const pRow = rows.find((r) => r.year === halfYr.year && r.n === Math.min(rows.length, halfYr.year * a.plan.periodsPerYear)) ?? rows[rows.length - 1]!;
+    const gainPct = Math.round(halfYr.growthShare * 100);
     milestones.push({
       key: 'halfgrowth',
       icon: '½',
@@ -159,9 +195,19 @@ export const buildMilestones = (a: WealthAnalysis): MilestoneData[] => {
       elapsedYears: halfYr.elapsedYears,
       balance: yearBalance(halfYr, real),
       mainMetric: formatCompactMoney(yearBalance(halfYr, real), cur),
-      subMetric: `${Math.round(halfYr.growthShare * 100)}% market gains`,
+      subMetric: `${gainPct}% market gains`,
       description: 'Over half your wealth is pure market growth.',
-      targetTag: dateOrAgeLabel(halfYr.age, halfYr.endDate)
+      targetTag: dateOrAgeLabel(halfYr.age, halfYr.endDate),
+      explainHeadline: 'Lifetime total tipping point: more than half of your entire balance is pure market profit, not your own deposits.',
+      explainNumbers: `By Year ${halfYr.year} (${dateOrAgeLabel(halfYr.age, halfYr.endDate)}), you have deposited ${formatMoney(
+        halfYr.cumulativeContributed,
+        cur
+      )} total out of pocket while your balance reaches ${formatMoney(
+        halfYr.endBalance,
+        cur
+      )} — meaning +${formatMoney(halfYr.cumulativeGrowth, cur)} (${gainPct}%) is pure compounding profit.`,
+      explainContext:
+        'Your investments have officially out-earned every dollar you ever put in. From here onward, the market does the majority of the wealth building.'
     });
   }
 
@@ -176,6 +222,9 @@ export const buildMilestones = (a: WealthAnalysis): MilestoneData[] => {
   if (rowM && thresholdM !== thresholdA) {
     const yrM = years.find((y) => y.year === rowM.year) ?? years[years.length - 1]!;
     const titleM = thresholdM === 1_000_000 ? 'Millionaire' : `${formatCompactMoney(thresholdM, cur)} Club`;
+    const balM = real ? rowM.realBalance : rowM.balance;
+    const growthPctM = rowM.balance > 0 ? Math.round((rowM.cumulativeGrowth / rowM.balance) * 100) : 0;
+    const swrMoM = (thresholdM * (inp.safeWithdrawalRate / 100)) / 12;
     milestones.push({
       key: 'million',
       icon: '★',
@@ -186,14 +235,34 @@ export const buildMilestones = (a: WealthAnalysis): MilestoneData[] => {
       date: rowM.date,
       age: rowM.age,
       elapsedYears: rowM.elapsedYears,
-      balance: real ? rowM.realBalance : rowM.balance,
-      mainMetric: formatCompactMoney(real ? rowM.realBalance : rowM.balance, cur),
+      balance: balM,
+      mainMetric: formatCompactMoney(balM, cur),
       subMetric: `Year ${yrM.year} · ${formatYearsShort(rowM.elapsedYears)}`,
       description:
         thresholdM === 1_000_000
           ? 'Seven-figure financial independence landmark.'
           : `Surpasses ${formatCompactMoney(thresholdM, cur)} in total portfolio value.`,
-      targetTag: dateOrAgeLabel(rowM.age, rowM.date)
+      targetTag: dateOrAgeLabel(rowM.age, rowM.date),
+      explainHeadline:
+        thresholdM === 1_000_000
+          ? 'Seven-figure milestone: your portfolio crosses $1,000,000 where annual returns can rival a full-time income.'
+          : `Portfolio surpasses ${formatMoney(thresholdM, cur)} in total accumulated wealth.`,
+      explainNumbers: `Reached in ${formatYearsShort(rowM.elapsedYears)} (${dateOrAgeLabel(
+        rowM.age,
+        rowM.date
+      )}) from ${formatMoney(rowM.cumulativeContributed, cur)} deposited out of pocket (${Math.max(
+        0,
+        growthPctM
+      )}% pure compounding gains). At your ${inp.safeWithdrawalRate}% safe withdrawal rate, ${formatCompactMoney(
+        thresholdM,
+        cur
+      )} supports ~${formatMoney(swrMoM, cur)}/mo.`,
+      explainContext: real
+        ? "Shown in today's inflation-adjusted dollars — meaning a true seven-figure equivalent in current purchasing power."
+        : `In today's inflation-adjusted dollars (${inp.inflationRate}%/yr), this balance equals ${formatMoney(
+            rowM.realBalance,
+            cur
+          )}.`
     });
   }
 
@@ -218,7 +287,20 @@ export const buildMilestones = (a: WealthAnalysis): MilestoneData[] => {
     description: `${formatMultiplier(a.plan.growthMultiplier)} your cash (${Math.round(
       Math.max(0, a.plan.growthSharePct)
     )}% market gains).`,
-    targetTag: dateOrAgeLabel(lastYr.age, lastYr.endDate)
+    targetTag: dateOrAgeLabel(lastYr.age, lastYr.endDate),
+    explainHeadline: `Your finish-line portfolio after ${formatYearsShort(a.plan.horizonYears)} of disciplined compounding.`,
+    explainNumbers: `Your ${formatMoney(a.plan.totalInvested, cur)} total cash invested multiplies ${formatMultiplier(
+      a.plan.growthMultiplier
+    )} to ${formatMoney(a.plan.endingBalance, cur)} nominal (${formatMoney(
+      a.plan.realEndingBalance,
+      cur
+    )} in today's purchasing power), with +${formatMoney(a.plan.totalGrowth, cur)} (${Math.round(
+      Math.max(0, a.plan.growthSharePct)
+    )}%) created purely by market growth.`,
+    explainContext: `At your ${inp.safeWithdrawalRate}% Safe Withdrawal Rate, this portfolio supports ${formatMoney(
+      a.plan.monthlySafeWithdrawal,
+      cur
+    )}/mo nominal (${formatMoney(a.plan.realMonthlySafeWithdrawal, cur)}/mo in today's dollars).`
   });
 
   // Sort chronologically (keeping Target Horizon last)

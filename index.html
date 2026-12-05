@@ -759,8 +759,16 @@
                 <span class="milestones-eye">Wealth Horizons</span>
                 <span class="milestones-count" id="milestones-count">4 Landmarks</span>
               </div>
+              <label class="milestones-explain-toggle" for="toggle-milestone-explain" title="Toggle plain-English explanations when hovering or clicking milestone boxes">
+                <span class="milestones-explain-label">Explain boxes</span>
+                <input type="checkbox" id="toggle-milestone-explain" role="switch" aria-label="Toggle milestone box explanations" checked />
+                <span class="atelier-switch-track atelier-switch-sm" aria-hidden="true">
+                  <span class="atelier-switch-thumb"></span>
+                </span>
+              </label>
             </div>
             <div class="milestones-showcase" id="milestones-showcase" role="region" aria-label="Key wealth milestones"></div>
+            <div class="milestone-explain-panel" id="milestone-explain-panel" role="region" aria-live="polite" hidden></div>
           </div>
 
           <div class="table-wrap">

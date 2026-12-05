@@ -24,6 +24,14 @@ describe('TrueWealth Scenarios, Milestones & Analytical Solvers', () => {
     }
     expect(ms.some((m) => m.key === 'crossover')).toBe(true);
     expect(ms.some((m) => m.key === 'million')).toBe(true);
+    for (const m of ms) {
+      expect(m.explainHeadline.length).toBeGreaterThan(20);
+      expect(m.explainNumbers.length).toBeGreaterThan(20);
+      expect(m.explainContext.length).toBeGreaterThan(15);
+    }
+    const half = ms.find((m) => m.key === 'halfgrowth')!;
+    expect(half.explainHeadline).toContain('more than half');
+    expect(half.explainNumbers).toContain('pure compounding profit');
   });
 
   it('shows strictly increasing wealth lost as start delay grows in Cost of Waiting', () => {
