@@ -45,10 +45,16 @@ describe('TrueWealth Scenarios, Milestones & Analytical Solvers', () => {
     for (let i = 1; i < list.length; i++) {
       expect(list[i - 1]!.endingBalance).toBeGreaterThanOrEqual(list[i]!.endingBalance);
     }
-    // HYSA 4% should trail S&P 500 10.2%
+    // HYSA 4% should trail S&P 500 10.2%, and Age Career Ladder + Time-Frame Step-Up strategies exist
     const sp = list.find((s) => s.id === 'sp500')!;
     const hysa = list.find((s) => s.id === 'hysa')!;
+    const career = list.find((s) => s.id === 'sp500-career')!;
+    const interval = list.find((s) => s.id === 'sp500-interval')!;
     expect(sp.endingBalance).toBeGreaterThan(hysa.endingBalance * 4);
+    expect(career.patch?.ageStepEnabled).toBe(true);
+    expect(career.endingBalance).toBeGreaterThan(sp.endingBalance);
+    expect(interval.patch?.intervalStepEnabled).toBe(true);
+    expect(interval.endingBalance).toBeGreaterThan(sp.endingBalance);
   });
 
   it('includes current contribution in contributionSweep with monotonically increasing outcomes', () => {

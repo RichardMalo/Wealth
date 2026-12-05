@@ -287,6 +287,17 @@ export const buildExecutiveSummary = (a: WealthAnalysis, pinned?: WealthAnalysis
   }
 
   const extras: string[] = [];
+  if (inp.ageStepEnabled && inp.ageStepMilestones.length > 0) {
+    const stepsText = inp.ageStepMilestones
+      .slice()
+      .sort((x, y) => x.age - y.age)
+      .map((m) => `Age ${m.age}→${formatCompactMoney(m.amount, cur)}`)
+      .join(', ');
+    extras.push(`Age step-ups (${stepsText})`);
+  }
+  if (inp.intervalStepEnabled && inp.intervalStepAmount > 0) {
+    extras.push(`+${money(inp.intervalStepAmount)}${freq.shortLabel} every ${inp.intervalStepYears} yr${inp.intervalStepYears === 1 ? '' : 's'}`);
+  }
   if (inp.annualEscalation > 0) extras.push(`+${inp.annualEscalation}%/yr raise`);
   if (inp.annualLumpSum > 0) extras.push(`+${money(inp.annualLumpSum)}/yr lump sum`);
   if (inp.oneTimeBoost > 0) extras.push(`+${money(inp.oneTimeBoost)} boost`);

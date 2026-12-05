@@ -5,8 +5,10 @@
  */
 
 import {
+  AGE_STEP_PRESETS_BY_FREQ,
   FREQUENCIES,
   HYSA_BENCHMARK_RATE,
+  INTERVAL_STEP_PRESETS_BY_FREQ,
   SP500_HISTORICAL_RETURNS
 } from './presets.js';
 import {
@@ -329,6 +331,8 @@ export const strategyLeaderboard = (a: WealthAnalysis): WealthStrategy[] => {
   };
   const boostAmt = boostByFreq[inp.frequency];
   const doubledContrib = inp.contributionAmount > 0 ? round2(inp.contributionAmount * 2) : boostAmt * 2.5;
+  const careerPreset = AGE_STEP_PRESETS_BY_FREQ[inp.frequency][0]!;
+  const intervalPreset = INTERVAL_STEP_PRESETS_BY_FREQ[inp.frequency][1]!;
 
   interface CandidateDef {
     id: string;
@@ -339,12 +343,19 @@ export const strategyLeaderboard = (a: WealthAnalysis): WealthStrategy[] => {
     badge?: string;
   }
 
+  const currentMods: string[] = [];
+  if (inp.ageStepEnabled && inp.ageStepMilestones.length > 0) currentMods.push('age steps');
+  if (inp.intervalStepEnabled && inp.intervalStepAmount > 0) {
+    currentMods.push(`+${formatCompactMoney(inp.intervalStepAmount, cur)}/${inp.intervalStepYears}y`);
+  }
+  if (inp.annualEscalation > 0) currentMods.push(`+${inp.annualEscalation}%/yr`);
+
   const defs: CandidateDef[] = [
     {
       id: 'current',
       label: 'Your Current Plan',
       detail: `${formatMoney(inp.contributionAmount, cur)}${freq.shortLabel} @ ${inp.annualReturn}%${
-        inp.annualEscalation > 0 ? ` · +${inp.annualEscalation}%/yr` : ''
+        currentMods.length ? ` · ${currentMods.join(' · ')}` : ''
       }`,
       patch: null,
       isCurrent: true,
@@ -366,22 +377,29 @@ export const strategyLeaderboard = (a: WealthAnalysis): WealthStrategy[] => {
       id: 'sp500',
       label: 'S&P 500 Historical (10.2%)',
       detail: `Broad S&P 500 index ETF (0.03% fee), steady deposits`,
-      patch: { annualReturn: 10.2, feeRate: 0.03 }
+      patch: { annualReturn: 10.2, feeRate: 0.03, ageStepEnabled: false, intervalStepEnabled: false, annualEscalation: 0 }
     },
     {
-      id: 'sp500-escalate',
-      label: 'S&P 500 + 5%/yr Raise',
-      detail: `Increase contributions 5% annually as career income grows`,
-      patch: { annualReturn: 10.2, feeRate: 0.03, annualEscalation: 5 }
-    },
-    {
-      id: 'sp500-boost',
-      label: `S&P 500 + ${formatMoney(boostAmt, cur)}${freq.shortLabel} Extra`,
-      detail: `Add ${formatMoney(boostAmt, cur)} ${freq.noun} in S&P 500 (10.2%)`,
+      id: 'sp500-interval',
+      label: `S&P 500 · +${formatCompactMoney(intervalPreset.amount, cur)} / ${intervalPreset.everyYears}y Step-Up`,
+      detail: `Increase deposits by +${formatMoney(intervalPreset.amount, cur)}${freq.shortLabel} every ${intervalPreset.everyYears} years`,
       patch: {
         annualReturn: 10.2,
         feeRate: 0.03,
-        contributionAmount: round2(inp.contributionAmount + boostAmt)
+        intervalStepEnabled: true,
+        intervalStepYears: intervalPreset.everyYears,
+        intervalStepAmount: intervalPreset.amount
+      }
+    },
+    {
+      id: 'sp500-career',
+      label: 'S&P 500 · Career Ladder (By Age)',
+      detail: `Step deposits up at ages 25, 30, 40 & 50 as income grows`,
+      patch: {
+        annualReturn: 10.2,
+        feeRate: 0.03,
+        ageStepEnabled: true,
+        ageStepMilestones: careerPreset.milestones.map((m) => ({ ...m }))
       }
     },
     {
@@ -428,7 +446,15 @@ export const strategyLeaderboard = (a: WealthAnalysis): WealthStrategy[] => {
     const sameContrib =
       def.patch.contributionAmount === undefined ||
       Math.abs(inp.contributionAmount - def.patch.contributionAmount) < 0.5;
-    const isApplied = sameRet && sameFee && sameEsc && sameContrib;
+    const sameAgeStep =
+      def.patch.ageStepEnabled === undefined || inp.ageStepEnabled === def.patch.ageStepEnabled;
+    const sameIntervalStep =
+      def.patch.intervalStepEnabled === undefined ||
+      (inp.intervalStepEnabled === def.patch.intervalStepEnabled &&
+        (def.patch.intervalStepYears === undefined || inp.intervalStepYears === def.patch.intervalStepYears) &&
+        (def.patch.intervalStepAmount === undefined ||
+          Math.abs(inp.intervalStepAmount - def.patch.intervalStepAmount) < 0.5));
+    const isApplied = sameRet && sameFee && sameEsc && sameContrib && sameAgeStep && sameIntervalStep;
 
     return {
       id: def.id,

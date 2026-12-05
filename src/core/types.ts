@@ -12,6 +12,25 @@ export type CompoundingMethod = 'effective' | 'monthly' | 'quarterly' | 'daily';
 
 export type TimingMode = 'start' | 'end';
 
+export interface AgeStepMilestone {
+  age: number;
+  amount: number;
+}
+
+export interface AgeStepPreset {
+  id: string;
+  label: string;
+  description: string;
+  milestones: AgeStepMilestone[];
+}
+
+export interface IntervalStepPreset {
+  id: string;
+  label: string;
+  everyYears: number;
+  amount: number;
+}
+
 export interface CurrencyConfig {
   code: CurrencyCode;
   name: string;
@@ -52,6 +71,11 @@ export interface WealthInputs {
   inflationRate: number; // annual inflation % (e.g. 2.5)
   feeRate: number; // annual expense ratio / advisory fee % (e.g. 0.03)
   annualEscalation: number; // % yearly increase to recurring contribution
+  ageStepEnabled: boolean; // toggle: step up recurring deposit to specific amounts by age
+  ageStepMilestones: AgeStepMilestone[]; // e.g. [{ age: 25, amount: 500 }, { age: 30, amount: 1000 }]
+  intervalStepEnabled: boolean; // toggle: increase recurring deposit every N years by +$X
+  intervalStepYears: number; // cadence in years (e.g. 1, 2, 5, or custom)
+  intervalStepAmount: number; // dollar step-up added every intervalStepYears (in active frequency)
   annualLumpSum: number; // recurring annual bonus / tax refund contribution
   lumpSumTiming: TimingMode;
   oneTimeBoost: number; // single windfall deposit
@@ -185,6 +209,14 @@ export interface WealthAnalysis {
   advantageOverHysa: number;
   /** Extra wealth created by market investing vs 0% cash */
   advantageOverCash: number;
+  /** Extra wealth created specifically by active Age/Time-Frame/Escalation step-ups vs flat deposits */
+  stepUpAdvantage: number;
+  /** Real (today's dollars) extra wealth created by active step-ups vs flat deposits */
+  realStepUpAdvantage: number;
+  /** Final recurring deposit rate reached in the last investment year */
+  finalRecurringAmount: number;
+  /** Whether any deposit step-up (Age, Time-Frame, or % Escalation) is active */
+  hasStepUps: boolean;
   /** Annualized equivalent of initial recurring contribution */
   annualContribution: number;
   /** Monthly equivalent of initial recurring contribution */

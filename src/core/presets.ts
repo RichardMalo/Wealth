@@ -4,10 +4,13 @@
  */
 
 import {
+  AgeStepMilestone,
+  AgeStepPreset,
   ContributionFrequency,
   CurrencyCode,
   CurrencyConfig,
   FrequencyConfig,
+  IntervalStepPreset,
   MarketBenchmark,
   WealthInputs
 } from './types.js';
@@ -207,6 +210,180 @@ export const SP500_HISTORICAL_RETURNS: ReadonlyArray<{ year: number; totalReturn
 
 export const HYSA_BENCHMARK_RATE = 4.0;
 
+/** Default Age Step-Up milestones & intuitive presets scaled cleanly per contribution frequency. */
+export const AGE_STEP_PRESETS_BY_FREQ: Record<ContributionFrequency, AgeStepPreset[]> = {
+  monthly: [
+    {
+      id: 'career',
+      label: 'Career Ladder',
+      description: 'Step up at ages 25, 30, 40, and 50 as career earnings grow.',
+      milestones: [
+        { age: 25, amount: 500 },
+        { age: 30, amount: 1000 },
+        { age: 40, amount: 1500 },
+        { age: 50, amount: 2500 }
+      ]
+    },
+    {
+      id: 'gradual',
+      label: 'Gradual Climb',
+      description: 'Comfortable decade-by-decade increases from age 25 to 55.',
+      milestones: [
+        { age: 25, amount: 350 },
+        { age: 35, amount: 650 },
+        { age: 45, amount: 1000 },
+        { age: 55, amount: 1500 }
+      ]
+    },
+    {
+      id: 'peak',
+      label: 'Peak Earner',
+      description: 'Accelerated deposits during prime earning years (30s–50s).',
+      milestones: [
+        { age: 30, amount: 1000 },
+        { age: 40, amount: 2000 },
+        { age: 50, amount: 3500 }
+      ]
+    }
+  ],
+  weekly: [
+    {
+      id: 'career',
+      label: 'Career Ladder',
+      description: 'Step up weekly deposits at ages 25, 30, 40, and 50.',
+      milestones: [
+        { age: 25, amount: 125 },
+        { age: 30, amount: 250 },
+        { age: 40, amount: 375 },
+        { age: 50, amount: 600 }
+      ]
+    },
+    {
+      id: 'gradual',
+      label: 'Gradual Climb',
+      description: 'Steady weekly increases each decade from age 25 to 55.',
+      milestones: [
+        { age: 25, amount: 75 },
+        { age: 35, amount: 150 },
+        { age: 45, amount: 250 },
+        { age: 55, amount: 350 }
+      ]
+    },
+    {
+      id: 'peak',
+      label: 'Peak Earner',
+      description: 'High-velocity weekly investing during ages 30–50+.',
+      milestones: [
+        { age: 30, amount: 250 },
+        { age: 40, amount: 500 },
+        { age: 50, amount: 800 }
+      ]
+    }
+  ],
+  'bi-weekly': [
+    {
+      id: 'career',
+      label: 'Career Ladder',
+      description: 'Paycheck-aligned bi-weekly step-ups at ages 25, 30, 40, and 50.',
+      milestones: [
+        { age: 25, amount: 250 },
+        { age: 30, amount: 500 },
+        { age: 40, amount: 750 },
+        { age: 50, amount: 1200 }
+      ]
+    },
+    {
+      id: 'gradual',
+      label: 'Gradual Climb',
+      description: 'Steady paycheck increases each decade from age 25 to 55.',
+      milestones: [
+        { age: 25, amount: 150 },
+        { age: 35, amount: 300 },
+        { age: 45, amount: 500 },
+        { age: 55, amount: 700 }
+      ]
+    },
+    {
+      id: 'peak',
+      label: 'Peak Earner',
+      description: 'Accelerated bi-weekly investing during prime career decades.',
+      milestones: [
+        { age: 30, amount: 500 },
+        { age: 40, amount: 1000 },
+        { age: 50, amount: 1600 }
+      ]
+    }
+  ],
+  yearly: [
+    {
+      id: 'career',
+      label: 'Career Ladder',
+      description: 'Annual contribution milestones at ages 25, 30, 40, and 50.',
+      milestones: [
+        { age: 25, amount: 6000 },
+        { age: 30, amount: 12000 },
+        { age: 40, amount: 18000 },
+        { age: 50, amount: 30000 }
+      ]
+    },
+    {
+      id: 'gradual',
+      label: 'Gradual Climb',
+      description: 'Comfortable decade-by-decade annual increases.',
+      milestones: [
+        { age: 25, amount: 4000 },
+        { age: 35, amount: 8000 },
+        { age: 45, amount: 12000 },
+        { age: 55, amount: 18000 }
+      ]
+    },
+    {
+      id: 'peak',
+      label: 'Peak Earner',
+      description: 'High-capacity annual contributions across ages 30–50+.',
+      milestones: [
+        { age: 30, amount: 12000 },
+        { age: 40, amount: 24000 },
+        { age: 50, amount: 40000 }
+      ]
+    }
+  ]
+};
+
+export const INTERVAL_STEP_PRESETS_BY_FREQ: Record<ContributionFrequency, IntervalStepPreset[]> = {
+  monthly: [
+    { id: 'yr1', label: '+$25 / 1y', everyYears: 1, amount: 25 },
+    { id: 'yr2', label: '+$50 / 2y', everyYears: 2, amount: 50 },
+    { id: 'yr5', label: '+$150 / 5y', everyYears: 5, amount: 150 }
+  ],
+  weekly: [
+    { id: 'yr1', label: '+$10 / 1y', everyYears: 1, amount: 10 },
+    { id: 'yr2', label: '+$15 / 2y', everyYears: 2, amount: 15 },
+    { id: 'yr5', label: '+$35 / 5y', everyYears: 5, amount: 35 }
+  ],
+  'bi-weekly': [
+    { id: 'yr1', label: '+$15 / 1y', everyYears: 1, amount: 15 },
+    { id: 'yr2', label: '+$25 / 2y', everyYears: 2, amount: 25 },
+    { id: 'yr5', label: '+$75 / 5y', everyYears: 5, amount: 75 }
+  ],
+  yearly: [
+    { id: 'yr1', label: '+$500 / 1y', everyYears: 1, amount: 500 },
+    { id: 'yr2', label: '+$1k / 2y', everyYears: 2, amount: 1000 },
+    { id: 'yr5', label: '+$2.5k / 5y', everyYears: 5, amount: 2500 }
+  ]
+};
+
+export const INTERVAL_AMOUNT_PILLS_BY_FREQ: Record<ContributionFrequency, number[]> = {
+  monthly: [25, 50, 100, 250],
+  weekly: [10, 25, 50, 100],
+  'bi-weekly': [20, 50, 100, 200],
+  yearly: [500, 1000, 2500, 5000]
+};
+
+export const DEFAULT_AGE_MILESTONES: AgeStepMilestone[] = AGE_STEP_PRESETS_BY_FREQ.monthly[0]!.milestones.map((m) => ({
+  ...m
+}));
+
 export const defaultStartDate = (now = new Date()): string => {
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, '0');
@@ -233,6 +410,11 @@ export const DEFAULT_INPUTS: WealthInputs = {
   inflationRate: 2.5,
   feeRate: 0.03,
   annualEscalation: 0,
+  ageStepEnabled: false,
+  ageStepMilestones: DEFAULT_AGE_MILESTONES.map((m) => ({ ...m })),
+  intervalStepEnabled: false,
+  intervalStepYears: 2,
+  intervalStepAmount: 50,
   annualLumpSum: 0,
   lumpSumTiming: 'end',
   oneTimeBoost: 0,

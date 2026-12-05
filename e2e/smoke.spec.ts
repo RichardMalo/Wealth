@@ -36,6 +36,15 @@ test.describe('TrueWealth Atelier E2E Smoke Suite', () => {
     // Switch to Monthly schedule view
     await page.click('#schedule-btn-period');
     await assertNoOverflow('monthly schedule');
+
+    // Open both Step-Up toggles (By Age + By Time Frame) and verify zero overflow at 375px
+    await page.click('label[for="toggle-age-step"]');
+    await expect(page.locator('#age-step-panel')).toBeVisible();
+    await assertNoOverflow('age step-up panel open');
+
+    await page.click('label[for="toggle-interval-step"]');
+    await expect(page.locator('#interval-step-panel')).toBeVisible();
+    await assertNoOverflow('both age and time-frame step-up panels open');
   });
 
   test('Age 18 to 65 S&P 500 default, weekly/bi-weekly/monthly/yearly switching, and Today\'s Dollars toggle', async ({
@@ -95,5 +104,48 @@ test.describe('TrueWealth Atelier E2E Smoke Suite', () => {
     await expect(page.locator('#in-starting-sum')).toHaveValue('5,000');
     await expect(page.locator('#in-frequency')).toHaveValue('weekly');
     await expect(page.locator('#hero-label')).toContainText("TODAY'S PURCHASING POWER AT AGE 60");
+  });
+
+  test('Step up by Age and Step up by Time Frame toggles, presets, custom numbers, and URL round-trip', async ({
+    page
+  }) => {
+    await page.goto('/');
+    const baseText = (await page.locator('#out-ending-wealth').textContent()) || '$0';
+    const baseVal = parseFloat(baseText.replace(/[^0-9.]/g, ''));
+
+    // 1. Enable Step up by Age -> Career Ladder preset increases ending wealth dramatically
+    await page.click('label[for="toggle-age-step"]');
+    await expect(page.locator('#age-step-panel')).toBeVisible();
+    await expect(page.locator('#age-step-boost')).toBeVisible();
+    const ageText = (await page.locator('#out-ending-wealth').textContent()) || '$0';
+    const ageVal = parseFloat(ageText.replace(/[^0-9.]/g, ''));
+    expect(ageVal).toBeGreaterThan(baseVal * 2);
+
+    // Click Peak Earner preset, add a custom age step, and edit a custom amount
+    await page.click('[data-age-preset="peak"]');
+    await expect(page.locator('#age-step-list .age-step-row')).toHaveCount(3);
+    await page.click('#btn-add-age-step');
+    await expect(page.locator('#age-step-list .age-step-row')).toHaveCount(4);
+    await page.locator('#age-step-list .age-step-amount').first().fill('1250');
+    await expect(page.locator('#pill-age-custom')).toHaveClass(/active/);
+
+    // 2. Enable Step up by Time Frame -> test 5-yr pill and plug-in-your-own custom cadence
+    await page.click('label[for="toggle-age-step"]'); // turn off age step
+    await page.click('label[for="toggle-interval-step"]');
+    await expect(page.locator('#interval-step-panel')).toBeVisible();
+    await page.click('[data-interval-years="5"]');
+    await page.click('[data-interval-amt-idx="2"]'); // +$100
+    await expect(page.locator('#interval-step-preview')).toContainText('step-ups');
+    await page.fill('#in-interval-years', '3');
+    await page.fill('#in-interval-amount', '75');
+    await expect(page.locator('#interval-step-summary')).toContainText('every 3 yrs');
+
+    // 3. URL hydration for both step-up toggles
+    await page.goto('/?age=18&to=65&init=1000&contrib=250&freq=monthly&ret=10.2&ageSteps=25:600,35:1400&stepYrs=2&stepAmt=50');
+    await expect(page.locator('#age-step-panel')).toBeVisible();
+    await expect(page.locator('#age-step-list .age-step-row')).toHaveCount(2);
+    await expect(page.locator('#interval-step-panel')).toBeVisible();
+    await expect(page.locator('#in-interval-years')).toHaveValue('2');
+    await expect(page.locator('#in-interval-amount')).toHaveValue('50');
   });
 });

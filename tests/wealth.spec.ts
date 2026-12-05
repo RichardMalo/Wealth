@@ -4,6 +4,7 @@ import {
   diffYearsExact,
   parseDate,
   parseUrlInputs,
+  recurringContributionAt,
   runSimulation,
   sanitizeInputs,
   serializeUrlInputs
@@ -226,5 +227,119 @@ describe('TrueWealth Core Financial Engine', () => {
     const brief = buildExecutiveSummary(a);
     expect(brief).toContain('TrueWealth — Executive Wealth Projection');
     expect(brief).toContain('Age 18 → Age 65');
+  });
+
+  it('steps up deposits to exact amounts by Age milestones and computes exact stepUpAdvantage', () => {
+    const flat = analyzeWealth({
+      ...DEFAULT_INPUTS,
+      startAge: 18,
+      endAge: 65,
+      contributionAmount: 250,
+      ageStepEnabled: false,
+      intervalStepEnabled: false
+    });
+    const stepped = analyzeWealth({
+      ...DEFAULT_INPUTS,
+      startAge: 18,
+      endAge: 65,
+      contributionAmount: 250,
+      ageStepEnabled: true,
+      ageStepMilestones: [
+        { age: 25, amount: 500 },
+        { age: 30, amount: 1000 },
+        { age: 40, amount: 1500 },
+        { age: 50, amount: 2500 }
+      ]
+    });
+
+    // Verify exact per-year schedule transitions (Age 18 = Year 1 -> Age 25 = Year 8)
+    expect(recurringContributionAt(stepped.inputs, 1, 18)).toBe(250);
+    expect(recurringContributionAt(stepped.inputs, 7, 18)).toBe(250); // Age 24
+    expect(recurringContributionAt(stepped.inputs, 8, 18)).toBe(500); // Age 25
+    expect(recurringContributionAt(stepped.inputs, 13, 18)).toBe(1000); // Age 30
+    expect(recurringContributionAt(stepped.inputs, 23, 18)).toBe(1500); // Age 40
+    expect(recurringContributionAt(stepped.inputs, 33, 18)).toBe(2500); // Age 50
+
+    expect(stepped.plan.years[0]!.contributed).toBeCloseTo(250 * 12, 2);
+    expect(stepped.plan.years[7]!.contributed).toBeCloseTo(500 * 12, 2);
+    expect(stepped.plan.years[12]!.contributed).toBeCloseTo(1000 * 12, 2);
+    expect(stepped.hasStepUps).toBe(true);
+    expect(stepped.finalRecurringAmount).toBe(2500);
+    expect(stepped.stepUpAdvantage).toBeCloseTo(stepped.plan.endingBalance - flat.plan.endingBalance, 2);
+    expect(stepped.stepUpAdvantage).toBeGreaterThan(2_000_000);
+  });
+
+  it('steps up deposits every 1, 2, or 5 years by Time Frame and composes cleanly with Age milestones', () => {
+    const every2 = sanitizeInputs({
+      ...DEFAULT_INPUTS,
+      startAge: 18,
+      endAge: 65,
+      contributionAmount: 250,
+      intervalStepEnabled: true,
+      intervalStepYears: 2,
+      intervalStepAmount: 50
+    });
+    expect(recurringContributionAt(every2, 1, 18)).toBe(250);
+    expect(recurringContributionAt(every2, 2, 18)).toBe(250);
+    expect(recurringContributionAt(every2, 3, 18)).toBe(300); // after 2 years
+    expect(recurringContributionAt(every2, 5, 18)).toBe(350); // after 4 years
+    expect(recurringContributionAt(every2, 11, 18)).toBe(500); // after 10 years
+
+    const every5 = sanitizeInputs({
+      ...DEFAULT_INPUTS,
+      contributionAmount: 250,
+      intervalStepEnabled: true,
+      intervalStepYears: 5,
+      intervalStepAmount: 150
+    });
+    expect(recurringContributionAt(every5, 5, 18)).toBe(250);
+    expect(recurringContributionAt(every5, 6, 18)).toBe(400);
+    expect(recurringContributionAt(every5, 11, 18)).toBe(550);
+
+    // Combined Age + Time-Frame step-up resets interval steps cleanly at each age milestone
+    const combined = sanitizeInputs({
+      ...DEFAULT_INPUTS,
+      startAge: 18,
+      endAge: 40,
+      contributionAmount: 250,
+      ageStepEnabled: true,
+      ageStepMilestones: [{ age: 25, amount: 600 }],
+      intervalStepEnabled: true,
+      intervalStepYears: 2,
+      intervalStepAmount: 50
+    });
+    expect(recurringContributionAt(combined, 7, 18)).toBe(400); // Age 24: 250 + 3*50
+    expect(recurringContributionAt(combined, 8, 18)).toBe(600); // Age 25: jumps cleanly to $600
+    expect(recurringContributionAt(combined, 10, 18)).toBe(650); // Age 27: $600 + $50
+
+    // Round-trip URL serialization with both Age & Time-Frame step-ups
+    const qs = serializeUrlInputs(combined);
+    const parsed = parseUrlInputs(qs);
+    expect(parsed).not.toBeNull();
+    const hydrated = sanitizeInputs(parsed!);
+    expect(hydrated.ageStepEnabled).toBe(true);
+    expect(hydrated.ageStepMilestones).toEqual([{ age: 25, amount: 600 }]);
+    expect(hydrated.intervalStepEnabled).toBe(true);
+    expect(hydrated.intervalStepYears).toBe(2);
+    expect(hydrated.intervalStepAmount).toBe(50);
+
+    const brief = buildExecutiveSummary(analyzeWealth(combined));
+    expect(brief).toContain('Age step-ups');
+    expect(brief).toContain('every 2 yrs');
+  });
+
+  it('activates a valid plan even when startingSum and initial contribution are $0 if Age Step-Ups start later', () => {
+    const delayedStart = analyzeWealth({
+      ...DEFAULT_INPUTS,
+      startAge: 18,
+      endAge: 65,
+      startingSum: 0,
+      contributionAmount: 0,
+      ageStepEnabled: true,
+      ageStepMilestones: [{ age: 25, amount: 500 }]
+    });
+    expect(delayedStart.hasPlan).toBe(true);
+    expect(delayedStart.plan.totalInvested).toBeCloseTo(500 * 12 * 40, 2);
+    expect(delayedStart.plan.endingBalance).toBeGreaterThan(2_000_000);
   });
 });

@@ -24,7 +24,7 @@
 
 ### S&P 500 Historical & Custom Return Benchmarks
 - One-tap market presets: **S&P 500 Historical (10.2% nominal)**, **S&P 500 Real (7.0%)**, **Balanced 60/40 (8.0%)**, **Conservative (5.0%)**, and **High-Yield Savings (4.0%)** — plus full custom rate slider and `±0.5%` micro-steppers.
-- **Starting Sum + Multi-Frequency Recurring Deposits**: Full support for **Weekly (52/yr)**, **Bi-Weekly (26/yr)**, **Monthly (12/yr)**, and **Yearly (1/yr)** contributions, plus annual contribution escalation, yearly bonus lump sums, and one-time windfalls.
+- **Starting Sum + Multi-Frequency Recurring Deposits**: Full support for **Weekly (52/yr)**, **Bi-Weekly (26/yr)**, **Monthly (12/yr)**, and **Yearly (1/yr)** contributions, plus **Step-Up by Age** (Career Ladder, Gradual, Peak Earner, or custom age milestones), **Step-Up by Time Frame** (increase deposits every 1, 2, 5, or custom years by a set dollar amount), annual percentage raises, yearly bonus lump sums, and one-time windfalls.
 - **Real-World Precision**: Today's Dollars (inflation-adjusted) hero toggle, expense ratio / advisory fee drag modeling (`0%` to `5%`), exact CAGR or nominal compounding options, and Safe Withdrawal Rate (`4%` SWR) monthly retirement income.
 
 ### Interactive 8-Slide Retina Canvas Chart Suite

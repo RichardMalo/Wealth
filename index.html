@@ -238,10 +238,114 @@
 
         <!-- Accelerate Your Wealth -->
         <details class="section" open>
-          <summary>Accelerate your wealth <span class="optional">optional</span></summary>
-          <div class="row-2">
+          <summary>Accelerate your wealth <span class="optional">step-ups · raises · lump sums</span></summary>
+
+          <!-- Toggle 1: Step Up Deposits by Age -->
+          <div class="stepup-card" id="age-step-card">
+            <div class="stepup-head">
+              <div class="stepup-title-col">
+                <span class="stepup-title">Step up by age</span>
+                <span class="stepup-sub" id="age-step-summary">Jump deposits to target amounts at key ages</span>
+              </div>
+              <div class="stepup-head-right">
+                <span class="stepup-boost-pill" id="age-step-boost" hidden></span>
+                <label class="atelier-switch" for="toggle-age-step" title="Toggle age-based contribution step-ups">
+                  <input type="checkbox" id="toggle-age-step" role="switch" aria-label="Enable contribution step-ups by age" aria-controls="age-step-panel" />
+                  <span class="atelier-switch-track" aria-hidden="true">
+                    <span class="atelier-switch-thumb"></span>
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            <div class="stepup-body" id="age-step-panel" hidden>
+              <div class="quick-pills stepup-presets" id="age-step-presets" role="group" aria-label="Age step-up presets">
+                <span class="quick-pill-label">Presets</span>
+                <button type="button" class="micro-pill" data-age-preset="career" title="Career Ladder: step up at ages 25, 30, 40, and 50">Career</button>
+                <button type="button" class="micro-pill" data-age-preset="gradual" title="Gradual Climb: comfortable increases each decade">Gradual</button>
+                <button type="button" class="micro-pill" data-age-preset="peak" title="Peak Earner: accelerated deposits through ages 30–50+">Peak</button>
+                <button type="button" class="micro-pill" data-age-preset="custom" id="pill-age-custom" title="Plug in your own custom ages and dollar amounts">Custom</button>
+              </div>
+
+              <div class="age-step-list" id="age-step-list" role="list" aria-label="Age milestone deposit amounts"></div>
+
+              <div class="age-step-foot">
+                <button type="button" class="stepup-add-btn" id="btn-add-age-step">
+                  <span aria-hidden="true">+</span> Add age step
+                </button>
+                <span class="stepup-trail" id="age-step-trail"></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Toggle 2: Step Up Deposits by Time Frame (Every 1, 2, 5, or Custom Years) -->
+          <div class="stepup-card" id="interval-step-card">
+            <div class="stepup-head">
+              <div class="stepup-title-col">
+                <span class="stepup-title">Step up by time frame</span>
+                <span class="stepup-sub" id="interval-step-summary">Increase deposits every 1, 2, or 5 years</span>
+              </div>
+              <div class="stepup-head-right">
+                <span class="stepup-boost-pill" id="interval-step-boost" hidden></span>
+                <label class="atelier-switch" for="toggle-interval-step" title="Toggle time-frame recurring step-ups">
+                  <input type="checkbox" id="toggle-interval-step" role="switch" aria-label="Enable contribution step-ups by time frame" aria-controls="interval-step-panel" />
+                  <span class="atelier-switch-track" aria-hidden="true">
+                    <span class="atelier-switch-thumb"></span>
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            <div class="stepup-body" id="interval-step-panel" hidden>
+              <div class="quick-pills stepup-presets" id="interval-combo-presets" role="group" aria-label="Time frame step-up presets">
+                <span class="quick-pill-label">Presets</span>
+                <button type="button" class="micro-pill" data-interval-preset="yr1">+$25 / 1y</button>
+                <button type="button" class="micro-pill" data-interval-preset="yr2">+$50 / 2y</button>
+                <button type="button" class="micro-pill" data-interval-preset="yr5">+$150 / 5y</button>
+              </div>
+
+              <div class="row-2 stepup-custom-row">
+                <div class="field grow">
+                  <label for="in-interval-amount">Increase by</label>
+                  <div class="input-wrap compact-wrap">
+                    <span class="prefix">+<span data-currency>$</span></span>
+                    <input id="in-interval-amount" data-key="intervalStepAmount" data-format="currency" type="text" inputmode="decimal" placeholder="50" />
+                    <span class="suffix" data-freq-short>/mo</span>
+                  </div>
+                </div>
+                <div class="field interval-yrs-field">
+                  <label for="in-interval-years">Every</label>
+                  <div class="input-wrap compact-wrap">
+                    <input id="in-interval-years" data-key="intervalStepYears" type="number" inputmode="numeric" min="1" max="30" step="1" />
+                    <span class="suffix">yrs</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="quick-pills" role="group" aria-label="Step-up cadence in years">
+                <span class="quick-pill-label">Every</span>
+                <button type="button" class="micro-pill" data-interval-years="1">1 yr</button>
+                <button type="button" class="micro-pill" data-interval-years="2">2 yrs</button>
+                <button type="button" class="micro-pill" data-interval-years="3">3 yrs</button>
+                <button type="button" class="micro-pill" data-interval-years="5">5 yrs</button>
+                <button type="button" class="micro-pill" data-interval-years="10">10 yrs</button>
+              </div>
+
+              <div class="quick-pills" id="interval-amount-pills" role="group" aria-label="Step-up dollar amounts">
+                <span class="quick-pill-label">Add</span>
+                <button type="button" class="micro-pill" data-interval-amt-idx="0">+$25</button>
+                <button type="button" class="micro-pill" data-interval-amt-idx="1">+$50</button>
+                <button type="button" class="micro-pill" data-interval-amt-idx="2">+$100</button>
+                <button type="button" class="micro-pill" data-interval-amt-idx="3">+$250</button>
+              </div>
+
+              <p class="hint stepup-preview" id="interval-step-preview"></p>
+            </div>
+          </div>
+
+          <div class="row-2 stepup-extra-divider">
             <div class="field grow">
-              <label for="in-escalation">Annual raise to deposits</label>
+              <label for="in-escalation">Annual % raise</label>
               <div class="input-wrap">
                 <input id="in-escalation" data-key="annualEscalation" type="number" inputmode="decimal" min="0" max="25" step="0.5" placeholder="0" />
                 <span class="suffix">% / yr</span>

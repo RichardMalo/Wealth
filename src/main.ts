@@ -5,9 +5,13 @@
  */
 
 import {
+  AGE_STEP_PRESETS_BY_FREQ,
   CURRENCIES,
+  DEFAULT_AGE_MILESTONES,
   DEFAULT_INPUTS,
   FREQUENCIES,
+  INTERVAL_AMOUNT_PILLS_BY_FREQ,
+  INTERVAL_STEP_PRESETS_BY_FREQ,
   MARKET_BENCHMARKS,
   defaultEndDate,
   defaultStartDate
@@ -18,6 +22,7 @@ import {
   clamp,
   parseDate,
   parseUrlInputs,
+  recurringContributionAt,
   round2,
   sanitizeInputs,
   serializeUrlInputs,
@@ -134,6 +139,7 @@ let chartsManager: WealthChartsManager | null = null;
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 let srAnnounceTimer: ReturnType<typeof setTimeout> | undefined;
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
+let lastAgeListKey = '';
 
 const save = () => {
   clearTimeout(saveTimer);
@@ -400,6 +406,198 @@ const syncFormControls = (a: WealthAnalysis, forceInputs = false) => {
     scheduleView = 'yearly';
     syncScheduleSwitch();
   }
+
+  // Dynamic frequency suffixes inside step-up controls
+  document.querySelectorAll<HTMLElement>('[data-freq-short]').forEach((el) => {
+    if (el.textContent !== freq.shortLabel) el.textContent = freq.shortLabel;
+  });
+
+  syncStepUpControls(a, forceInputs);
+};
+
+// ---------- Age & Time-Frame Deposit Step-Up Controls ----------
+
+const milestonesMatch = (
+  a: ReadonlyArray<{ age: number; amount: number }>,
+  b: ReadonlyArray<{ age: number; amount: number }>
+): boolean => {
+  if (a.length !== b.length) return false;
+  const sa = a.slice().sort((x, y) => x.age - y.age);
+  const sb = b.slice().sort((x, y) => x.age - y.age);
+  return sa.every((m, idx) => Math.abs(m.age - sb[idx]!.age) < 0.05 && Math.abs(m.amount - sb[idx]!.amount) < 0.5);
+};
+
+const syncStepUpControls = (a: WealthAnalysis, forceInputs = false) => {
+  const inp = a.inputs;
+  const cur = inp.currency;
+  const sym = CURRENCIES[cur].symbol;
+  const freq = FREQUENCIES[inp.frequency];
+  const real = inp.showRealDollars;
+  const boostVal = real ? a.realStepUpAdvantage : a.stepUpAdvantage;
+
+  // --- 1. Step up by Age ---
+  const ageCard = $('age-step-card');
+  const ageToggle = $<HTMLInputElement>('toggle-age-step');
+  const agePanel = $('age-step-panel');
+  const ageBoost = $('age-step-boost');
+  ageCard.classList.toggle('is-active', inp.ageStepEnabled);
+  if (ageToggle.checked !== inp.ageStepEnabled) ageToggle.checked = inp.ageStepEnabled;
+  agePanel.hidden = !inp.ageStepEnabled;
+
+  if (inp.ageStepEnabled && inp.ageStepMilestones.length > 0) {
+    const sorted = inp.ageStepMilestones.slice().sort((x, y) => x.age - y.age);
+    const firstAge = sorted[0]!.age;
+    const lastStep = sorted[sorted.length - 1]!;
+    $('age-step-summary').textContent = `${sorted.length} step${sorted.length === 1 ? '' : 's'} · Age ${firstAge}→${
+      lastStep.age
+    } (${formatCompactMoney(inp.contributionAmount, cur)} → ${formatCompactMoney(lastStep.amount, cur)}${freq.shortLabel})`;
+    $('age-step-trail').textContent = `${formatCompactMoney(inp.contributionAmount, cur)} → ${formatCompactMoney(
+      a.finalRecurringAmount,
+      cur
+    )}${freq.shortLabel}`;
+  } else {
+    $('age-step-summary').textContent = 'Jump deposits to target amounts at key ages';
+    $('age-step-trail').textContent = '';
+  }
+
+  if (inp.ageStepEnabled && boostVal >= 100) {
+    ageBoost.hidden = false;
+    ageBoost.textContent = `+${formatCompactMoney(boostVal, cur)}`;
+  } else {
+    ageBoost.hidden = true;
+  }
+
+  // Highlight matching Age preset pill or Custom
+  const agePresets = AGE_STEP_PRESETS_BY_FREQ[inp.frequency];
+  let matchedAgePresetId: string | null = null;
+  for (const p of agePresets) {
+    if (milestonesMatch(inp.ageStepMilestones, p.milestones)) {
+      matchedAgePresetId = p.id;
+      break;
+    }
+  }
+  document.querySelectorAll<HTMLButtonElement>('[data-age-preset]').forEach((btn) => {
+    const id = btn.dataset.agePreset || '';
+    const active = id === 'custom' ? matchedAgePresetId === null : matchedAgePresetId === id;
+    btn.classList.toggle('active', active);
+  });
+
+  // Render editable Age Milestone rows without disrupting active typing focus
+  const ageListEl = $('age-step-list');
+  const listKey = `${inp.ageStepMilestones.length}|${cur}|${inp.frequency}`;
+  const isEditingAgeList = ageListEl.contains(document.activeElement);
+  if (forceInputs || listKey !== lastAgeListKey || !isEditingAgeList) {
+    if (listKey !== lastAgeListKey || forceInputs) {
+      lastAgeListKey = listKey;
+      ageListEl.innerHTML = inp.ageStepMilestones
+        .map(
+          (m, idx) => `
+        <div class="age-step-row" role="listitem">
+          <div class="input-wrap compact-wrap">
+            <span class="prefix">Age</span>
+            <input type="number" class="age-step-age" data-step-idx="${idx}" min="0" max="105" step="1" value="${m.age}" aria-label="Age for step ${idx + 1}" />
+          </div>
+          <span class="age-step-arrow" aria-hidden="true">→</span>
+          <div class="input-wrap compact-wrap">
+            <span class="prefix">${escapeHtml(sym)}</span>
+            <input type="text" class="age-step-amount" data-step-idx="${idx}" data-format="currency" inputmode="decimal" value="${formatCurrencyInput(
+              m.amount,
+              0
+            )}" aria-label="Deposit amount for step ${idx + 1}" />
+            <span class="suffix">${escapeHtml(freq.shortLabel)}</span>
+          </div>
+          <button type="button" class="age-step-remove" data-remove-step="${idx}" title="Remove age step" aria-label="Remove age step ${idx + 1}">×</button>
+        </div>`
+        )
+        .join('');
+    } else {
+      const ageInputs = ageListEl.querySelectorAll<HTMLInputElement>('.age-step-age');
+      const amtInputs = ageListEl.querySelectorAll<HTMLInputElement>('.age-step-amount');
+      inp.ageStepMilestones.forEach((m, idx) => {
+        if (ageInputs[idx]) setField(ageInputs[idx]!, String(m.age), false);
+        if (amtInputs[idx]) setField(amtInputs[idx]!, formatCurrencyInput(m.amount, 0), false);
+      });
+    }
+  }
+
+  // --- 2. Step up by Time Frame ---
+  const intCard = $('interval-step-card');
+  const intToggle = $<HTMLInputElement>('toggle-interval-step');
+  const intPanel = $('interval-step-panel');
+  const intBoost = $('interval-step-boost');
+  intCard.classList.toggle('is-active', inp.intervalStepEnabled);
+  if (intToggle.checked !== inp.intervalStepEnabled) intToggle.checked = inp.intervalStepEnabled;
+  intPanel.hidden = !inp.intervalStepEnabled;
+
+  if (inp.intervalStepEnabled && inp.intervalStepAmount > 0) {
+    $('interval-step-summary').textContent = `+${formatMoney(inp.intervalStepAmount, cur)}${freq.shortLabel} every ${
+      inp.intervalStepYears
+    } yr${inp.intervalStepYears === 1 ? '' : 's'}`;
+  } else {
+    $('interval-step-summary').textContent = 'Increase deposits every 1, 2, or 5 years';
+  }
+
+  if (inp.intervalStepEnabled && boostVal >= 100 && !inp.ageStepEnabled) {
+    intBoost.hidden = false;
+    intBoost.textContent = `+${formatCompactMoney(boostVal, cur)}`;
+  } else if (inp.intervalStepEnabled && inp.ageStepEnabled && inp.intervalStepAmount > 0) {
+    intBoost.hidden = false;
+    intBoost.textContent = `+${formatCompactMoney(inp.intervalStepAmount, cur)}/${inp.intervalStepYears}y`;
+  } else {
+    intBoost.hidden = true;
+  }
+
+  // Combo presets (e.g. +$25 / 1y, +$50 / 2y, +$150 / 5y)
+  const intPresets = INTERVAL_STEP_PRESETS_BY_FREQ[inp.frequency];
+  document.querySelectorAll<HTMLButtonElement>('[data-interval-preset]').forEach((btn) => {
+    const id = btn.dataset.intervalPreset || '';
+    const preset = intPresets.find((p) => p.id === id);
+    if (!preset) return;
+    btn.textContent = `+${formatCompactMoney(preset.amount, cur)} / ${preset.everyYears}y`;
+    btn.classList.toggle(
+      'active',
+      inp.intervalStepYears === preset.everyYears && Math.abs(inp.intervalStepAmount - preset.amount) < 0.01
+    );
+  });
+
+  // Cadence pills (1 yr, 2 yrs, 3 yrs, 5 yrs, 10 yrs)
+  document.querySelectorAll<HTMLButtonElement>('[data-interval-years]').forEach((btn) => {
+    const yrs = parseInt(btn.dataset.intervalYears || '2', 10);
+    btn.classList.toggle('active', inp.intervalStepYears === yrs);
+  });
+
+  // Step amount pills
+  const amtPresets = INTERVAL_AMOUNT_PILLS_BY_FREQ[inp.frequency];
+  document.querySelectorAll<HTMLButtonElement>('[data-interval-amt-idx]').forEach((btn, idx) => {
+    const amt = amtPresets[idx];
+    if (amt === undefined) return;
+    btn.textContent = `+${formatCompactMoney(amt, cur)}`;
+    btn.dataset.intervalAmtVal = String(amt);
+    btn.classList.toggle('active', Math.abs(inp.intervalStepAmount - amt) < 0.01);
+  });
+
+  // Live preview trajectory line
+  const previewEl = $('interval-step-preview');
+  if (inp.intervalStepEnabled && inp.intervalStepAmount > 0 && a.plan.horizonYears > 0) {
+    const totalYears = Math.max(1, Math.ceil(a.plan.horizonYears));
+    const stepCount = Math.floor(Math.max(0, totalYears - 1) / inp.intervalStepYears);
+    const endRate = recurringContributionAt(
+      { ...inp, ageStepEnabled: false, annualEscalation: 0 },
+      totalYears,
+      inp.startAge
+    );
+    const boostHtml =
+      !inp.ageStepEnabled && boostVal >= 100
+        ? ` (<strong>+${formatCompactMoney(boostVal, cur)}</strong> vs. flat)`
+        : '';
+    previewEl.innerHTML = `${stepCount} step-up${stepCount === 1 ? '' : 's'} over ${formatYearsShort(
+      a.plan.horizonYears
+    )}: <strong>${escapeHtml(formatMoney(inp.contributionAmount, cur))} → ${escapeHtml(
+      formatMoney(endRate, cur)
+    )}${escapeHtml(freq.shortLabel)}</strong>${boostHtml}`;
+  } else {
+    previewEl.textContent = '';
+  }
 };
 
 // ---------- Hero, Stats, Delta Badges, Advantage, Notes ----------
@@ -504,11 +702,13 @@ const renderResults = (a: WealthAnalysis) => {
   // Stat 1: Total Invested
   $('out-invested').textContent = formatMoney(a.plan.totalInvested, cur);
   $('out-invested-sub').textContent =
-    inp.startingSum > 0 && a.plan.totalContributions > 0
-      ? `${formatCompactMoney(inp.startingSum, cur)} start + ${formatCompactMoney(a.plan.totalContributions, cur)} deposits`
-      : inp.startingSum > 0
-        ? 'Lump sum starting capital only'
-        : `${formatMoney(inp.contributionAmount, cur)}${freq.shortLabel} recurring`;
+    a.hasStepUps && a.finalRecurringAmount > inp.contributionAmount + 0.5
+      ? `${formatCompactMoney(inp.contributionAmount, cur)} → ${formatCompactMoney(a.finalRecurringAmount, cur)}${freq.shortLabel} stepped`
+      : inp.startingSum > 0 && a.plan.totalContributions > 0
+        ? `${formatCompactMoney(inp.startingSum, cur)} start + ${formatCompactMoney(a.plan.totalContributions, cur)} deposits`
+        : inp.startingSum > 0
+          ? 'Lump sum starting capital only'
+          : `${formatMoney(inp.contributionAmount, cur)}${freq.shortLabel} recurring`;
 
   // Stat 2: Compound Growth
   $('out-growth').textContent = `${growthDisplay >= 0 ? '+' : ''}${formatMoney(growthDisplay, cur)}`;
@@ -578,11 +778,17 @@ const renderResults = (a: WealthAnalysis) => {
     const r72El = $('out-advantage-rule72');
     if (Number.isFinite(a.plan.doublingYears) && a.plan.doublingYears < 100) {
       r72El.hidden = false;
+      const stepPart =
+        a.hasStepUps && (real ? a.realStepUpAdvantage : a.stepUpAdvantage) >= 100
+          ? ` Deposit step-ups add <strong>+${escapeHtml(
+              formatMoney(real ? a.realStepUpAdvantage : a.stepUpAdvantage, cur)
+            )}</strong> vs. flat deposits.`
+          : '';
       r72El.innerHTML = `At <strong>${a.plan.effectiveAnnualReturn.toFixed(
         2
       )}%</strong> net annual return, your money doubles every <strong>${a.plan.doublingYears.toFixed(
         1
-      )} years</strong> (${(a.plan.horizonYears / a.plan.doublingYears).toFixed(1)} doublings over your horizon).`;
+      )} years</strong> (${(a.plan.horizonYears / a.plan.doublingYears).toFixed(1)} doublings).${stepPart}`;
     } else {
       r72El.hidden = true;
     }
@@ -1114,6 +1320,166 @@ const bindEvents = () => {
     update({ showRealDollars: checked });
   });
 
+  // --- Step-Up by Age Toggle, Presets & Custom Row Editor ---
+  $<HTMLInputElement>('toggle-age-step').addEventListener('change', (e) => {
+    const checked = (e.target as HTMLInputElement).checked;
+    const patch: Partial<WealthInputs> = { ageStepEnabled: checked };
+    if (
+      checked &&
+      (state.ageStepMilestones.length === 0 ||
+        (state.frequency !== 'monthly' && milestonesMatch(state.ageStepMilestones, DEFAULT_AGE_MILESTONES)))
+    ) {
+      patch.ageStepMilestones = AGE_STEP_PRESETS_BY_FREQ[state.frequency][0]!.milestones.map((m) => ({ ...m }));
+    }
+    triggerKineticPulse();
+    update(patch, true);
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-age-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.agePreset || '';
+      if (id === 'custom') {
+        const firstInput = document.querySelector<HTMLInputElement>('#age-step-list .age-step-amount');
+        firstInput?.focus();
+        firstInput?.select();
+        return;
+      }
+      const preset = AGE_STEP_PRESETS_BY_FREQ[state.frequency].find((p) => p.id === id);
+      if (!preset) return;
+      triggerKineticPulse();
+      update(
+        {
+          ageStepEnabled: true,
+          ageStepMilestones: preset.milestones.map((m) => ({ ...m }))
+        },
+        true
+      );
+    });
+  });
+
+  $('age-step-list').addEventListener('input', (e) => {
+    const target = e.target as HTMLInputElement;
+    if (!target || target.dataset.stepIdx === undefined) return;
+    const idx = parseInt(target.dataset.stepIdx, 10);
+    if (!Number.isInteger(idx) || idx < 0 || idx >= state.ageStepMilestones.length) return;
+    const nextList = state.ageStepMilestones.map((m) => ({ ...m }));
+
+    if (target.classList.contains('age-step-age')) {
+      const val = parseFloat(target.value);
+      if (Number.isFinite(val)) {
+        nextList[idx]!.age = clamp(val, 0, 105);
+        update({ ageStepMilestones: nextList }, false);
+      }
+    } else if (target.classList.contains('age-step-amount')) {
+      const caret = target.selectionStart ?? target.value.length;
+      const masked = formatLiveCurrencyInput(target.value, caret, 0);
+      target.value = masked.value;
+      try {
+        target.setSelectionRange(masked.caret, masked.caret);
+      } catch {
+        /* ignore */
+      }
+      const parsed = parseCurrencyInput(masked.value);
+      nextList[idx]!.amount = Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
+      update({ ageStepMilestones: nextList }, false);
+    }
+  });
+
+  $('age-step-list').addEventListener(
+    'blur',
+    (e) => {
+      const target = e.target as HTMLInputElement;
+      if (!target || target.dataset.stepIdx === undefined) return;
+      if (target.classList.contains('age-step-age')) {
+        const sorted = state.ageStepMilestones.slice().sort((a, b) => a.age - b.age);
+        const orderChanged = sorted.some((m, i) => m.age !== state.ageStepMilestones[i]?.age);
+        if (orderChanged) {
+          update({ ageStepMilestones: sorted }, true);
+        }
+      }
+    },
+    true
+  );
+
+  $('age-step-list').addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-remove-step]');
+    if (!btn) return;
+    const idx = parseInt(btn.dataset.removeStep || '-1', 10);
+    if (idx < 0 || idx >= state.ageStepMilestones.length) return;
+    const nextList = state.ageStepMilestones.filter((_, i) => i !== idx);
+    triggerKineticPulse();
+    update({ ageStepMilestones: nextList }, true);
+  });
+
+  $('btn-add-age-step').addEventListener('click', () => {
+    if (state.ageStepMilestones.length >= 12) {
+      showToast('Maximum of 12 age milestones reached');
+      return;
+    }
+    const sorted = state.ageStepMilestones.slice().sort((a, b) => a.age - b.age);
+    const last = sorted[sorted.length - 1];
+    const nextAge = last
+      ? clamp(last.age + 5, Math.round(state.startAge + 1), Math.max(65, Math.round(state.endAge - 1)))
+      : clamp(Math.round(state.startAge + 5), 1, 95);
+    const baseAmt = last ? last.amount : Math.max(state.contributionAmount, FREQUENCIES[state.frequency].presets[0]!);
+    const stepUnit = FREQUENCIES[state.frequency].sliderStep * 2;
+    const nextAmt = Math.max(stepUnit, Math.round((baseAmt * 1.4) / stepUnit) * stepUnit);
+    const nextList = [...state.ageStepMilestones, { age: nextAge, amount: nextAmt }];
+    triggerKineticPulse();
+    update({ ageStepEnabled: true, ageStepMilestones: nextList }, true);
+    const addedAgeInput = document.querySelector<HTMLInputElement>(
+      `#age-step-list .age-step-age[data-step-idx="${nextList.length - 1}"]`
+    );
+    addedAgeInput?.focus();
+    addedAgeInput?.select();
+  });
+
+  // --- Step-Up by Time Frame Toggle, Presets & Custom Inputs ---
+  $<HTMLInputElement>('toggle-interval-step').addEventListener('change', (e) => {
+    const checked = (e.target as HTMLInputElement).checked;
+    const patch: Partial<WealthInputs> = { intervalStepEnabled: checked };
+    if (checked && state.intervalStepAmount <= 0) {
+      const defPreset = INTERVAL_STEP_PRESETS_BY_FREQ[state.frequency][1]!;
+      patch.intervalStepYears = defPreset.everyYears;
+      patch.intervalStepAmount = defPreset.amount;
+    }
+    triggerKineticPulse();
+    update(patch, true);
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-interval-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.intervalPreset || '';
+      const preset = INTERVAL_STEP_PRESETS_BY_FREQ[state.frequency].find((p) => p.id === id);
+      if (!preset) return;
+      triggerKineticPulse();
+      update(
+        {
+          intervalStepEnabled: true,
+          intervalStepYears: preset.everyYears,
+          intervalStepAmount: preset.amount
+        },
+        true
+      );
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-interval-years]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const yrs = parseInt(btn.dataset.intervalYears || '2', 10);
+      triggerKineticPulse();
+      update({ intervalStepEnabled: true, intervalStepYears: yrs }, true);
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-interval-amt-idx]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const amt = parseFloat(btn.dataset.intervalAmtVal || '50');
+      triggerKineticPulse();
+      update({ intervalStepEnabled: true, intervalStepAmount: amt }, true);
+    });
+  });
+
   // Goal-Seeker interactions
   const toggleGoalSeeker = (forceOpen?: boolean) => {
     goalSeekerOpen = forceOpen !== undefined ? forceOpen : !goalSeekerOpen;
@@ -1288,11 +1654,12 @@ const bindEvents = () => {
 
   // Reset with Undo
   $('btn-reset').addEventListener('click', () => {
-    const prev = { ...state };
+    const prev = { ...state, ageStepMilestones: state.ageStepMilestones.map((m) => ({ ...m })) };
     triggerKineticPulse();
     update(
       {
         ...DEFAULT_INPUTS,
+        ageStepMilestones: DEFAULT_AGE_MILESTONES.map((m) => ({ ...m })),
         startDate: defaultStartDate(),
         endDate: defaultEndDate(47)
       },

@@ -5,6 +5,7 @@
 
 import {
   CURRENCIES,
+  DEFAULT_AGE_MILESTONES,
   DEFAULT_INPUTS,
   FREQUENCIES,
   HYSA_BENCHMARK_RATE,
@@ -12,6 +13,7 @@ import {
   defaultStartDate
 } from './presets.js';
 import {
+  AgeStepMilestone,
   CompoundingMethod,
   ContributionFrequency,
   CurrencyCode,
@@ -112,6 +114,59 @@ const numOr = (v: unknown, fallback: number): number => {
   return Number.isFinite(n) ? n : fallback;
 };
 
+/** Sanitizes an array of AgeStepMilestone entries while preserving user row order for smooth typing. */
+export const sanitizeAgeMilestones = (raw: unknown): AgeStepMilestone[] => {
+  if (!Array.isArray(raw)) {
+    return DEFAULT_AGE_MILESTONES.map((m) => ({ ...m }));
+  }
+  const cleaned: AgeStepMilestone[] = [];
+  for (const item of raw.slice(0, 12)) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Partial<AgeStepMilestone>;
+    const age = clamp(Math.round(numOr(obj.age, 25) * 10) / 10, 0, 105);
+    const amount = clamp(round2(numOr(obj.amount, 0)), 0, 10_000_000);
+    cleaned.push({ age, amount });
+  }
+  return cleaned;
+};
+
+/**
+ * Single source of truth for the effective recurring deposit amount in 1-based investment year `yearIdx`.
+ * Combines base contribution, optional Age Step-Up milestones, optional Time-Frame interval step-ups,
+ * and optional % annual escalation cleanly and deterministically.
+ */
+export const recurringContributionAt = (
+  inp: WealthInputs,
+  yearIdx: number,
+  baseAge: number = inp.startAge
+): number => {
+  const elapsedStart = Math.max(0, yearIdx - 1);
+  const currentAge = baseAge + elapsedStart;
+  let activeBase = inp.contributionAmount;
+  let yearsSinceBase = elapsedStart;
+
+  if (inp.ageStepEnabled && inp.ageStepMilestones.length > 0) {
+    const sorted = inp.ageStepMilestones.slice().sort((a, b) => a.age - b.age);
+    for (const m of sorted) {
+      if (m.age <= currentAge + 1e-6) {
+        activeBase = m.amount;
+        yearsSinceBase = Math.max(0, currentAge - m.age);
+      }
+    }
+  }
+
+  if (inp.intervalStepEnabled && inp.intervalStepYears >= 1 && inp.intervalStepAmount > 0) {
+    const steps = Math.floor((yearsSinceBase + 1e-9) / inp.intervalStepYears);
+    activeBase += steps * inp.intervalStepAmount;
+  }
+
+  if (inp.annualEscalation > 0) {
+    activeBase *= Math.pow(1 + inp.annualEscalation / 100, elapsedStart);
+  }
+
+  return Math.max(0, activeBase);
+};
+
 /** Sanitizes and bounds partial/untrusted inputs into a clean WealthInputs object. */
 export const sanitizeInputs = (raw: Partial<WealthInputs> = {}): WealthInputs => {
   const currency: CurrencyCode =
@@ -154,6 +209,11 @@ export const sanitizeInputs = (raw: Partial<WealthInputs> = {}): WealthInputs =>
     inflationRate: clamp(numOr(raw.inflationRate, DEFAULT_INPUTS.inflationRate), 0, 15),
     feeRate: clamp(numOr(raw.feeRate, DEFAULT_INPUTS.feeRate), 0, 5),
     annualEscalation: clamp(numOr(raw.annualEscalation, DEFAULT_INPUTS.annualEscalation), 0, 25),
+    ageStepEnabled: Boolean(raw.ageStepEnabled),
+    ageStepMilestones: sanitizeAgeMilestones(raw.ageStepMilestones),
+    intervalStepEnabled: Boolean(raw.intervalStepEnabled),
+    intervalStepYears: clamp(Math.round(numOr(raw.intervalStepYears, DEFAULT_INPUTS.intervalStepYears)), 1, 30),
+    intervalStepAmount: clamp(numOr(raw.intervalStepAmount, DEFAULT_INPUTS.intervalStepAmount), 0, 1_000_000),
     annualLumpSum: clamp(numOr(raw.annualLumpSum, DEFAULT_INPUTS.annualLumpSum), 0, 10_000_000),
     lumpSumTiming,
     oneTimeBoost: clamp(numOr(raw.oneTimeBoost, DEFAULT_INPUTS.oneTimeBoost), 0, 100_000_000),
@@ -235,7 +295,15 @@ export const runSimulation = (
 
   const doublingYears = ear > 1e-6 ? Math.log(2) / Math.log(1 + ear) : Infinity;
 
-  if (horizonYears <= 0 || (inp.startingSum <= 0 && inp.contributionAmount <= 0 && inp.annualLumpSum <= 0 && inp.oneTimeBoost <= 0)) {
+  const hasScheduledDeposits =
+    inp.startingSum > 0 ||
+    inp.contributionAmount > 0 ||
+    inp.annualLumpSum > 0 ||
+    inp.oneTimeBoost > 0 ||
+    (inp.ageStepEnabled && inp.ageStepMilestones.some((m) => m.amount > 0)) ||
+    (inp.intervalStepEnabled && inp.intervalStepAmount > 0 && horizonYears > inp.intervalStepYears);
+
+  if (horizonYears <= 0 || !hasScheduledDeposits) {
     const startBal = inp.startingSum;
     return {
       rows: [],
@@ -332,8 +400,7 @@ export const runSimulation = (
       yrFeeDrag = 0;
     }
 
-    const escalationFactor = inp.annualEscalation > 0 ? Math.pow(1 + inp.annualEscalation / 100, yearIdx - 1) : 1;
-    const regularContrib = isStub ? 0 : inp.contributionAmount * escalationFactor;
+    const regularContrib = isStub ? 0 : recurringContributionAt(inp, yearIdx, baseAge);
 
     let lumpContrib = 0;
     if (inp.annualLumpSum > 0 && !isStub) {
@@ -500,9 +567,32 @@ export const analyzeWealth = (rawInputs: Partial<WealthInputs>): WealthAnalysis 
   const monthlyEquivalent = annualContribution / 12;
   const dailyEquivalent = annualContribution / 365.25;
 
+  const hasStepUps =
+    inputs.annualEscalation > 0 ||
+    (inputs.ageStepEnabled && inputs.ageStepMilestones.length > 0) ||
+    (inputs.intervalStepEnabled && inputs.intervalStepAmount > 0);
+
   const hasPlan =
     plan.horizonYears > 0 &&
-    (inputs.startingSum > 0 || inputs.contributionAmount > 0 || inputs.annualLumpSum > 0 || inputs.oneTimeBoost > 0);
+    (inputs.startingSum > 0 ||
+      inputs.contributionAmount > 0 ||
+      inputs.annualLumpSum > 0 ||
+      inputs.oneTimeBoost > 0 ||
+      (inputs.ageStepEnabled && inputs.ageStepMilestones.some((m) => m.amount > 0)) ||
+      (inputs.intervalStepEnabled && inputs.intervalStepAmount > 0 && plan.horizonYears > inputs.intervalStepYears));
+
+  const flatBaseline = hasStepUps && hasPlan
+    ? runSimulation(
+        { ...inputs, annualEscalation: 0, ageStepEnabled: false, intervalStepEnabled: false },
+        { skipFeeTwin: true }
+      )
+    : null;
+  const stepUpAdvantage = flatBaseline ? plan.endingBalance - flatBaseline.endingBalance : 0;
+  const realStepUpAdvantage = flatBaseline ? plan.realEndingBalance - flatBaseline.realEndingBalance : 0;
+  const lastYearIdx = Math.max(1, plan.years.length || Math.ceil(plan.horizonYears));
+  const finalRecurringAmount = hasPlan
+    ? recurringContributionAt(inputs, lastYearIdx, resolveHorizon(inputs).baseAge)
+    : inputs.contributionAmount;
 
   const notes: Note[] = [];
 
@@ -584,6 +674,10 @@ export const analyzeWealth = (rawInputs: Partial<WealthInputs>): WealthAnalysis 
     cashBaseline,
     advantageOverHysa: plan.endingBalance - hysaBaseline.endingBalance,
     advantageOverCash: plan.endingBalance - cashBaseline.endingBalance,
+    stepUpAdvantage,
+    realStepUpAdvantage,
+    finalRecurringAmount,
+    hasStepUps,
     annualContribution,
     monthlyEquivalent,
     dailyEquivalent,
@@ -614,6 +708,18 @@ export const serializeUrlInputs = (inp: WealthInputs): string => {
   if (Math.abs(inp.inflationRate - DEFAULT_INPUTS.inflationRate) > 1e-4) p.set('inf', String(round2(inp.inflationRate)));
   if (Math.abs(inp.feeRate - DEFAULT_INPUTS.feeRate) > 1e-4) p.set('fee', String(round2(inp.feeRate)));
   if (inp.annualEscalation > 0) p.set('esc', String(round2(inp.annualEscalation)));
+  if (inp.ageStepEnabled && inp.ageStepMilestones.length > 0) {
+    const encoded = inp.ageStepMilestones
+      .slice()
+      .sort((a, b) => a.age - b.age)
+      .map((m) => `${round2(m.age)}:${round2(m.amount)}`)
+      .join(',');
+    p.set('ageSteps', encoded);
+  }
+  if (inp.intervalStepEnabled && inp.intervalStepAmount > 0) {
+    p.set('stepYrs', String(inp.intervalStepYears));
+    p.set('stepAmt', String(round2(inp.intervalStepAmount)));
+  }
   if (inp.annualLumpSum > 0) {
     p.set('lump', String(round2(inp.annualLumpSum)));
     if (inp.lumpSumTiming !== 'end') p.set('lumpAt', inp.lumpSumTiming);
@@ -654,6 +760,31 @@ export const parseUrlInputs = (search: string): Partial<WealthInputs> | null => 
   if (p.has('inf')) out.inflationRate = parseFloat(p.get('inf')!);
   if (p.has('fee')) out.feeRate = parseFloat(p.get('fee')!);
   if (p.has('esc')) out.annualEscalation = parseFloat(p.get('esc')!);
+  if (p.has('ageSteps')) {
+    const rawSteps = p.get('ageSteps')!;
+    const parsedSteps: AgeStepMilestone[] = [];
+    for (const pair of rawSteps.split(',')) {
+      const [ageStr, amtStr] = pair.split(':');
+      const age = parseFloat(ageStr || '');
+      const amount = parseFloat(amtStr || '');
+      if (Number.isFinite(age) && Number.isFinite(amount)) {
+        parsedSteps.push({ age, amount });
+      }
+    }
+    if (parsedSteps.length > 0) {
+      out.ageStepEnabled = true;
+      out.ageStepMilestones = parsedSteps;
+    }
+  }
+  if (p.has('stepAmt') || p.has('stepYrs')) {
+    const amt = parseFloat(p.get('stepAmt') || '0');
+    const yrs = parseFloat(p.get('stepYrs') || '2');
+    if (Number.isFinite(amt) && amt > 0) {
+      out.intervalStepEnabled = true;
+      out.intervalStepAmount = amt;
+      if (Number.isFinite(yrs) && yrs >= 1) out.intervalStepYears = yrs;
+    }
+  }
   if (p.has('lump')) out.annualLumpSum = parseFloat(p.get('lump')!);
   const lumpAt = p.get('lumpAt');
   if (lumpAt && VALID_TIMING.has(lumpAt as TimingMode)) out.lumpSumTiming = lumpAt as TimingMode;
